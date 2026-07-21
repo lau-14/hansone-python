@@ -1,0 +1,247 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>한소네 파이썬 연습장</title>
+  <style>
+    :root {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      line-height: 1.6;
+    }
+
+    body {
+      max-width: 800px;
+      margin: 0 auto;
+      padding: 24px;
+      background: #ffffff;
+      color: #111111;
+    }
+
+    h1 {
+      font-size: 1.8rem;
+      margin-bottom: 0.25rem;
+    }
+
+    .description {
+      margin-top: 0;
+    }
+
+    label {
+      display: block;
+      font-weight: 700;
+      margin-top: 1.25rem;
+      margin-bottom: 0.5rem;
+    }
+
+    textarea, pre {
+      width: 100%;
+      box-sizing: border-box;
+      border: 2px solid #222222;
+      border-radius: 8px;
+      padding: 12px;
+      font: 1rem/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+
+    textarea {
+      min-height: 240px;
+      resize: vertical;
+    }
+
+    pre {
+      min-height: 120px;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      background: #f5f5f5;
+    }
+
+    .buttons {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 16px 0;
+    }
+
+    button {
+      min-height: 48px;
+      padding: 10px 18px;
+      border: 2px solid #111111;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #111111;
+      font-size: 1rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:focus,
+    textarea:focus {
+      outline: 4px solid #555555;
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: wait;
+    }
+
+    #status {
+      font-weight: 700;
+      margin-top: 1rem;
+    }
+
+    .help {
+      margin-top: 1.5rem;
+      padding: 12px;
+      border-left: 4px solid #333333;
+      background: #f5f5f5;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>한소네 파이썬 연습장</h1>
+    <p class="description">파이썬 코드를 입력하고 실행 버튼을 누르세요.</p>
+
+    <p id="status" role="status" aria-live="polite">파이썬을 준비하고 있습니다.</p>
+
+    <label for="code">파이썬 코드</label>
+    <textarea id="code" spellcheck="false" aria-describedby="shortcutHelp">print("안녕하세요, 주형!")&#10;print(3 + 5)</textarea>
+
+    <div class="buttons">
+      <button id="runButton" type="button" disabled>실행</button>
+      <button id="clearButton" type="button">출력 지우기</button>
+      <button id="exampleButton" type="button">예제 불러오기</button>
+    </div>
+
+    <label for="output">실행 결과</label>
+    <pre id="output" tabindex="0" aria-live="polite">아직 실행하지 않았습니다.</pre>
+
+    <div class="help" id="shortcutHelp">
+      단축키: 코드 입력 중 Ctrl+Enter를 누르면 실행됩니다.
+    </div>
+  </main>
+
+  <script src="https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js"></script>
+  <script>
+    const codeArea = document.getElementById("code");
+    const output = document.getElementById("output");
+    const runButton = document.getElementById("runButton");
+    const clearButton = document.getElementById("clearButton");
+    const exampleButton = document.getElementById("exampleButton");
+    const status = document.getElementById("status");
+
+    let pyodide = null;
+
+    const examples = [
+`print("안녕하세요, 주형!")
+print(3 + 5)`,
+`name = "주형"
+age = 12
+
+print(name)
+print(age)
+print(age + 1)`,
+`number = 7
+
+print(number > 5)
+print(number == 7)
+print(number % 2)`
+    ];
+
+    let exampleIndex = 0;
+
+    async function preparePython() {
+      try {
+        pyodide = await loadPyodide();
+
+        pyodide.setStdout({
+          batched: (text) => {
+            output.textContent += text + "\n";
+          }
+        });
+
+        pyodide.setStderr({
+          batched: (text) => {
+            output.textContent += "오류: " + text + "\n";
+          }
+        });
+
+        status.textContent = "파이썬이 준비되었습니다.";
+        runButton.disabled = false;
+        codeArea.focus();
+      } catch (error) {
+        status.textContent = "파이썬을 불러오지 못했습니다. 인터넷 연결을 확인하세요.";
+        output.textContent = String(error);
+      }
+    }
+
+    async function runCode() {
+      if (!pyodide) {
+        status.textContent = "아직 파이썬을 준비하고 있습니다.";
+        return;
+      }
+
+      runButton.disabled = true;
+      status.textContent = "코드를 실행하고 있습니다.";
+      output.textContent = "";
+
+      try {
+        const result = await pyodide.runPythonAsync(codeArea.value);
+
+        if (result !== undefined && result !== null) {
+          output.textContent += String(result);
+        }
+
+        if (output.textContent.trim() === "") {
+          output.textContent = "실행은 완료되었지만 출력된 내용이 없습니다.";
+        }
+
+        status.textContent = "실행이 완료되었습니다.";
+        output.focus();
+      } catch (error) {
+        output.textContent = "실행 오류:\n" + error;
+        status.textContent = "코드에서 오류가 발생했습니다.";
+        output.focus();
+      } finally {
+        runButton.disabled = false;
+      }
+    }
+
+    runButton.addEventListener("click", runCode);
+
+    clearButton.addEventListener("click", () => {
+      output.textContent = "출력을 지웠습니다.";
+      status.textContent = "출력이 지워졌습니다.";
+      codeArea.focus();
+    });
+
+    exampleButton.addEventListener("click", () => {
+      exampleIndex = (exampleIndex + 1) % examples.length;
+      codeArea.value = examples[exampleIndex];
+      status.textContent = "새 예제를 불러왔습니다.";
+      codeArea.focus();
+    });
+
+    codeArea.addEventListener("keydown", (event) => {
+      if (event.ctrlKey && event.key === "Enter") {
+        event.preventDefault();
+        runCode();
+      }
+
+      if (event.key === "Tab") {
+        event.preventDefault();
+        const start = codeArea.selectionStart;
+        const end = codeArea.selectionEnd;
+        codeArea.value =
+          codeArea.value.substring(0, start) +
+          "    " +
+          codeArea.value.substring(end);
+        codeArea.selectionStart = codeArea.selectionEnd = start + 4;
+      }
+    });
+
+    preparePython();
+  </script>
+</body>
+</html>
